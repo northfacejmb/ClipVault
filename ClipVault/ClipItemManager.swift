@@ -30,6 +30,11 @@ class ClipItemManager {
         }
         #endif
 
+        // Zero out old data when rows change, so replaced fingerprints do not linger on disk
+        container.persistentStoreDescriptions.forEach {
+            $0.setOption(["secure_delete": "ON"] as NSDictionary, forKey: NSSQLitePragmasOption)
+        }
+
         container.loadPersistentStores { description, error in
             if let error = error {
                 AppLogger.persistence.error("Failed to load persistent store: \(error.localizedDescription, privacy: .public)")
@@ -74,7 +79,7 @@ class ClipItemManager {
     /// Saves a new clipboard item with encryption
     func saveClipItem(content: ClipContent, appBundleID: String?) throws -> ClipItem {
         // Compute hash for deduplication
-        let hash = computeHash(for: content)
+        let hash = try computeHash(for: content)
 
         // Check if item already exists
         if let existingItem = try? fetchItemByHash(hash) {
@@ -215,13 +220,39 @@ class ClipItemManager {
         }
     }
 
-    private func computeHash(for content: ClipContent) -> String {
+    private func computeHash(for content: ClipContent) throws -> String {
         switch content {
         case .text(let string):
-            return ClipItem.computeHash(for: string)
+            return try ClipItem.computeHash(for: string)
         case .rtf(let plainText, _):
             // Use plain text for hash so same content with different formatting = duplicate
-            return ClipItem.computeHash(for: plainText)
+            return try ClipItem.computeHash(for: plainText)
+        }
+    }
+
+    /// Replaces old unkeyed SHA-256 fingerprints with keyed ones. Runs at launch;
+    /// does nothing once every item is migrated.
+    func migrateContentHashesIfNeeded() {
+        let request = ClipItem.fetchRequest()
+        request.predicate = NSPredicate(
+            format: "NOT (contentHash BEGINSWITH %@)", EncryptionManager.fingerprintPrefix
+        )
+        do {
+            let items = try context.fetch(request)
+            guard !items.isEmpty else { return }
+            for item in items {
+                if let text = item.getDecryptedText() {
+                    item.contentHash = try ClipItem.computeHash(for: text)
+                } else {
+                    // Undecryptable (old key): fingerprint the ciphertext so the old hash is gone
+                    let fallback = item.textContent ?? Data((item.id ?? UUID()).uuidString.utf8)
+                    item.contentHash = try EncryptionManager.shared.fingerprint(fallback)
+                }
+            }
+            try context.save()
+            AppLogger.persistence.info("Migrated \(items.count, privacy: .public) fingerprints to keyed HMAC")
+        } catch {
+            AppLogger.persistence.error("Fingerprint migration failed: \(error.localizedDescription, privacy: .public)")
         }
     }
 }

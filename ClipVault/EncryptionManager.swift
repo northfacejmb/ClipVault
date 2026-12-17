@@ -14,6 +14,10 @@ class EncryptionManager {
 
     private let keyTag = "com.clipvault.encryption.key"
     private var cachedKey: SymmetricKey?
+    private var cachedFingerprintKey: SymmetricKey?
+
+    /// Prefix of keyed fingerprints. Older SHA-256 fingerprints have none.
+    static let fingerprintPrefix = "k1:"
 
     private init() {}
 
@@ -56,6 +60,41 @@ class EncryptionManager {
         }
         return string
     }
+
+    // MARK: - Fingerprints
+
+    /// Keyed fingerprint (HMAC-SHA256) used to spot duplicate clips.
+    /// Unlike a plain hash, it cannot be checked against guessed secrets
+    /// without the Keychain key.
+    func fingerprint(_ data: Data) throws -> String {
+        if cachedFingerprintKey == nil {
+            cachedFingerprintKey = Self.fingerprintKey(from: try getOrCreateKey())
+        }
+        return Self.fingerprint(data, using: cachedFingerprintKey!)
+    }
+
+    static func fingerprint(_ data: Data, using fingerprintKey: SymmetricKey) -> String {
+        let mac = HMAC<SHA256>.authenticationCode(for: data, using: fingerprintKey)
+        return fingerprintPrefix + Data(mac).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// Separate key for fingerprints, derived from the encryption key.
+    static func fingerprintKey(from encryptionKey: SymmetricKey) -> SymmetricKey {
+        HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: encryptionKey,
+            info: Data("ClipVault content fingerprint v1".utf8),
+            outputByteCount: 32
+        )
+    }
+
+    #if DEBUG
+    /// Uses a random in-memory key and never touches the Keychain.
+    /// For demo mode and self-tests, so they cannot read or overwrite the real key.
+    func useEphemeralKeyForTesting() {
+        cachedKey = SymmetricKey(size: .bits256)
+        cachedFingerprintKey = nil
+    }
+    #endif
 
     // MARK: - Key Management
 

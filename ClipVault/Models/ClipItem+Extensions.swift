@@ -78,16 +78,14 @@ extension ClipItem {
         }
     }
 
-    /// Computes SHA256 hash for deduplication
-    static func computeHash(for data: Data) -> String {
-        let hash = SHA256.hash(data: data)
-        return hash.compactMap { String(format: "%02x", $0) }.joined()
+    /// Keyed fingerprint for deduplication (see EncryptionManager.fingerprint)
+    static func computeHash(for data: Data) throws -> String {
+        try EncryptionManager.shared.fingerprint(data)
     }
 
-    /// Computes hash for a string
-    static func computeHash(for string: String) -> String {
-        guard let data = string.data(using: .utf8) else { return "" }
-        return computeHash(for: data)
+    /// Keyed fingerprint for a string
+    static func computeHash(for string: String) throws -> String {
+        try computeHash(for: Data(string.utf8))
     }
 }
 
@@ -126,6 +124,3 @@ extension ClipItem {
     }
 }
 
-// MARK: - Import CryptoKit for SHA256
-
-import CryptoKit

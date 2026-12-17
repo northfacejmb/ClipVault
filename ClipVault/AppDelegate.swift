@@ -30,6 +30,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         #if DEBUG
+        if CommandLine.arguments.contains("--selftest-fingerprint") {
+            exit(FingerprintSelfTest.run() ? 0 : 1)
+        }
         demoMode = DemoMode.fromArguments()
         if let demoMode {
             configureDemoMode(demoMode)
@@ -41,6 +44,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func startNormalOperation() {
+        itemManager.migrateContentHashesIfNeeded()
         setupStatusBar()
 
         // Set up clipboard monitor
@@ -78,7 +82,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     #if DEBUG
     private func configureDemoMode(_ mode: DemoMode) {
-        // Configure in-memory store before any Core Data access
+        // Configure in-memory store and a throwaway key before any Core Data access
+        EncryptionManager.shared.useEphemeralKeyForTesting()
         itemManager.configureForDemoMode()
 
         // Populate demo data

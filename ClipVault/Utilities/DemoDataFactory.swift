@@ -177,7 +177,7 @@ enum DemoDataFactory {
         item.dateAdded = Date().addingTimeInterval(TimeInterval(-minutesAgo * 60))
         item.isPinned = isPinned
         item.appBundleID = appBundleID
-        item.contentHash = ClipItem.computeHash(for: text)
+        item.contentHash = (try? ClipItem.computeHash(for: text)) ?? UUID().uuidString
 
         // Encrypt the text content
         try? item.setEncryptedText(text)

@@ -173,6 +173,29 @@ Implementation notes:
   ```
 - Because the ad-hoc signature differs from the notarized app's, the Keychain encryption key did not carry over — history captured by the old binary is undecryptable; the app created a fresh key
 
+### Content Fingerprints (local fork)
+
+- `contentHash` is a keyed fingerprint: `k1:` + HMAC-SHA256 of the plain text, with a key derived (HKDF) from the Keychain encryption key. Older builds stored a plain SHA-256, which let anyone who could read the database test guesses of copied secrets.
+- `ClipItemManager.migrateContentHashesIfNeeded()` rewrites old fingerprints at launch. The store uses `secure_delete` so replaced values are zeroed on disk.
+- Self-test (Debug build only; in-memory store and a throwaway key, never the Keychain). Build under a separate bundle ID so it cannot touch the real app's data:
+  ```bash
+  xcodebuild -project ClipVault.xcodeproj -scheme ClipVault -configuration Debug -derivedDataPath /tmp/cv-selftest \
+    PRODUCT_BUNDLE_IDENTIFIER=com.eddmann.ClipVault.selftest CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="-" DEVELOPMENT_TEAM="" build
+  /tmp/cv-selftest/Build/Products/Debug/ClipVault.app/Contents/MacOS/ClipVault --selftest-fingerprint
+  ```
+- Demo mode (`--demo`) now also uses a throwaway key, so a demo build cannot overwrite the real Keychain key.
+
+### Possible Future Security Upgrades (not built)
+
+Protection against scripts running as the same user, in order of value:
+
+1. **Secret clips**: treat clips from password managers (`com.1password.1password` is missing from the default exclusions) or marked `org.nspasteboard.ConcealedType` as secret: masked in the list, Touch ID to reveal or paste, clipboard cleared 30 s after pasting.
+2. **Hide windows from capture**: `NSWindow.sharingType = .none` so screen recording and sharing cannot read the history.
+3. **Release builds without `get-task-allow`** and signed with one fixed local certificate, so memory cannot be read with a debugger and rebuilds keep Keychain access (today each ad-hoc rebuild has a new signature and asks for Keychain access again).
+4. **Apple Developer ID** ($99/year): enables the data-protection Keychain with `.userPresence`, so macOS itself requires Touch ID before releasing the key.
+
+Limits: any process running as the user can read the live clipboard (`pbpaste`) while a secret is on it; anything granted admin, Accessibility or Screen Recording can see far more.
+
 ### Menu Bar Interactions
 
 - **Left Click**: Opens main menu with clipboard history

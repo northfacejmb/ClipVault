@@ -10,6 +10,7 @@
 
 import SwiftUI
 import AppKit
+import Combine
 
 final class QuickPickerViewModel: ObservableObject {
     @Published var items: [ClipItem]
