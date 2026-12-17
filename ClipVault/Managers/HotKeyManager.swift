@@ -8,6 +8,7 @@
 
 import AppKit
 import Carbon.HIToolbox
+import OSLog
 
 /// Manages the app's single global hotkey (⇧⌘7 → QuickPickerManager: tap opens
 /// the View All window, hold ⌘⇧ + tap 7 again opens the quick picker).

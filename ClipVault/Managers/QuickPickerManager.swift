@@ -16,6 +16,7 @@
 import AppKit
 import SwiftUI
 import Carbon.HIToolbox
+import OSLog
 
 final class QuickPickerManager: NSObject, NSWindowDelegate {
     static let shared = QuickPickerManager()
